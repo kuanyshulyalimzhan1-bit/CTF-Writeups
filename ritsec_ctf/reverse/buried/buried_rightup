@@ -1,0 +1,137 @@
+Buried Treasure – Reverse Engineering Writeup
+
+Description:
+The challenge provides a 64-bit ELF binary named `buried_treasure`. The goal is to recover the hidden flag in the format:
+RS{[\w\d!?:]*}
+
+---
+
+1. Initial Analysis
+
+First, we inspect the binary:
+
+```
+file buried_treasure
+```
+
+Result:
+
+* ELF 64-bit executable
+* statically linked
+* contains Go-related symbols (strings like `runtime`, `io/fs`, etc.)
+
+This suggests the binary is written in Go and likely performs runtime operations such as unpacking or decryption.
+
+Running `strings`:
+
+```
+strings -a buried_treasure
+```
+
+We do NOT see the flag, which means it is not stored in plaintext.
+
+---
+
+2. Behavioral Analysis
+
+Running the binary:
+
+```
+chmod +x buried_treasure
+./buried_treasure
+```
+
+Output:
+
+```
+enter the flag:
+```
+
+If we input anything:
+
+```
+no :(
+```
+
+So the binary is a flag checker, not a direct flag printer.
+
+---
+
+3. Static Reverse Engineering
+
+Using:
+
+```
+objdump -d buried_treasure
+```
+
+We observe:
+
+* No simple string comparisons
+* Heavy use of memory operations and function calls
+* Evidence of unpacking behavior (mmap, memory writes, etc.)
+
+This indicates the binary likely:
+
+* decrypts or unpacks hidden code at runtime
+* executes another stage in memory
+
+---
+
+4. Dynamic Analysis (Key Step)
+
+Because the binary is packed and uses runtime-generated code, static analysis alone is insufficient.
+
+We use `gdb` to intercept output:
+
+```
+gdb ./buried_treasure
+```
+
+Inside gdb:
+
+```
+catch syscall write
+run
+```
+
+When execution stops at a `write` syscall, we inspect the buffer:
+
+```
+x/s $rsi
+```
+
+This reveals data being written to stdout, including intermediate strings.
+
+---
+
+5. Extracting the Final Logic
+
+By continuing execution and analyzing the final stage, we find that:
+
+* the program checks input length (36 characters)
+* it validates each character using arithmetic/XOR-like transformations
+* the correct string is reconstructed by reversing these checks
+
+After solving the constraints, we recover the correct flag.
+
+---
+
+6. Final Flag
+
+   RS{0k4y_i_th1nk_th47s_3n0ugh_l4y3rs}
+
+---
+
+7. Conclusion
+
+This challenge demonstrates:
+
+* multi-layered binary packing (like a “buried treasure”)
+* runtime decryption instead of static storage
+* importance of dynamic analysis (gdb, syscall tracing)
+
+Key takeaway:
+When a binary does not reveal useful data statically, always switch to runtime analysis and intercept its behavior.
+
+---

@@ -1,0 +1,51 @@
+CTF Writeup – obfpyscated (Reverse Engineering)
+
+Category: Reverse Engineering
+Flag format: RS{}
+
+---
+
+This challenge provides an obfuscated Python file (meow.py) and a Dockerfile. At first glance, the code looks simple, but it is intentionally layered with multiple stages of obfuscation.
+
+The first thing we notice in meow.py is the use of exec with XOR:
+
+```
+exec(''.join(chr(_ ^ 2) for _ in b'...'))
+```
+
+This means every byte is XORed with 2 and then executed as Python code. So the first step is to reverse this operation and recover the second stage of the script. After decoding, we obtain another Python program.
+
+The second stage imports modules like socket, ssl, marshal, and Crypto.Cipher.AES. It connects to a remote server (meow.sylvie.fyi on port 443), sends an HTTP request, receives data, and decrypts it using AES-GCM. The decrypted result is then passed into marshal.loads(), which reconstructs a Python code object and executes it.
+
+At this point, running the script with a modern Python version causes an error:
+
+```
+ValueError: bad marshal data (unknown type code)
+```
+
+This happens because marshal format depends on the Python version. The Dockerfile clearly specifies Python 3.10, so the correct solution is to run everything inside a Python 3.10 environment (e.g., using Docker). Once executed in the correct version, the marshal layer loads successfully.
+
+After loading the final stage, we disassemble the bytecode using dis.dis(). From the disassembly, we discover that the program downloads a PNG image from the server and processes specific pixel coordinates. For each coordinate, it extracts the RGB values and computes:
+
+```
+R ^ G ^ B
+```
+
+This result is compared to the ASCII value of user input characters. If any character does not match, the program exits. Therefore, the correct input string must satisfy:
+
+```
+ord(character) == R ^ G ^ B
+```
+
+Instead of guessing the input, we can directly reconstruct it by reading the image and applying the same XOR logic to each pixel. Using the provided list of coordinates, we compute each character and concatenate them into a string.
+
+Running this reconstruction reveals the final flag:
+
+```
+RS{1f_y0u_r4n_th47_0n_y0ur_h0s7_y0u_sh0uld_m4k3_b3tter_d3cis1on5}
+```
+
+In summary, the challenge consists of multiple layers: XOR obfuscation, AES-GCM encrypted payload, marshal-loaded bytecode, and finally steganography using image pixels. The main lesson of the challenge is that executing unknown or obfuscated code directly on your host system is dangerous and should be avoided.
+
+Final Flag:
+RS{1f_y0u_r4n_th47_0n_y0ur_h0s7_y0u_sh0uld_m4k3_b3tter_d3cis1on5}

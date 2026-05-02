@@ -1,0 +1,190 @@
+CTF Writeup – Switcheroo Read (Reverse Engineering)
+
+Description:
+The challenge provides a stripped 64-bit ELF binary named "switcheroo". 
+The goal is to determine the correct input string that satisfies the program 
+logic and outputs the flag in the format:
+
+    texsaw{...}
+
+--------------------------------------------------
+
+1. Initial Analysis
+
+file ./switcheroo
+strings switcheroo
+
+Result:
+- 64-bit ELF
+- dynamically linked
+- stripped
+
+Important strings:
+- "Please make a compatible password:"
+- "You have entered the flag"
+- "README.txt"
+
+--------------------------------------------------
+
+2. Program Behavior
+
+ltrace ./switcheroo
+
+Observations:
+- scanf()
+- strlen()
+
+From disassembly:
+    cmp $0x1b, %rax
+
+Input must be exactly:
+    27 characters
+
+--------------------------------------------------
+
+3. Core Logic Overview
+
+The program does NOT compare input directly.
+
+Instead it:
+- transforms input multiple times
+- checks transformed bytes
+- reconstructs a string
+- reads from a file (README.txt)
+- performs hex-based validation
+
+--------------------------------------------------
+
+4. Transformation Functions
+
+A) Permutation
+
+    new_index = (i + n) % 27
+
+Reorders characters.
+
+--------------------------------------------------
+
+B) Mixed Transform
+
+If n is EVEN:
+    buf[idx] += n
+    permute
+
+If n is ODD:
+    permute
+    buf[idx] -= n
+
+This creates:
+- byte shifting
+- position switching
+
+--------------------------------------------------
+
+5. Validation Flow
+
+Sequence:
+
+    transform(input, 5)
+    transform(input, 6)
+    check → byte == 'o'
+
+    transform(input, 13)
+    check → byte == 'R'
+
+    transform(input, 3)
+    transform(input, 24)
+    transform(input, 10)
+    transform(input, 7)
+
+Checks are applied AFTER transformations.
+
+--------------------------------------------------
+
+6. README.txt Check
+
+Program reconstructs:
+
+    "README.txt"
+
+Then:
+
+    fopen("README.txt")
+    fread(...)
+
+Reads file byte-by-byte.
+
+--------------------------------------------------
+
+7. Hex Validation
+
+Builds hex pairs:
+
+    strtol(hexpair, NULL, 16)
+
+Expected values:
+
+    0x57
+    0x34
+    0x61
+    0x29
+
+Allowed chars:
+    0-9, a-f, A-F
+
+--------------------------------------------------
+
+8. Key Insight
+
+Validation depends on:
+- transformed input
+- file content (README.txt)
+
+→ multiple valid inputs locally
+→ only one intended flag
+
+--------------------------------------------------
+
+9. Solving Approach
+
+Reimplement logic:
+
+def permute(buf, n):
+    out = buf[:]
+    for i in range(27):
+        out[(i + n) % 27] = buf[i]
+    return out
+
+def transform(buf, n):
+    buf = buf[:]
+    if n % 2 == 0:
+        for i in range(n):
+            idx = (i * n) % 27
+            buf[idx] = (buf[idx] + n) & 0xff
+        buf = permute(buf, n)
+    else:
+        buf = permute(buf, n)
+        for i in range(n):
+            idx = (i + n) % 27
+            buf[idx] = (buf[idx] - n) & 0xff
+    return buf
+
+Then apply constraints.
+
+--------------------------------------------------
+
+10. Final Flag
+
+    texsaw{pAt1ence!!_W0rKn0w?}
+
+--------------------------------------------------
+
+11. Conclusion
+
+This challenge combines:
+- Switcheroo → transformations
+- Read → file interaction
+
+Key idea:
+Emulate logic instead of guessing input.
+

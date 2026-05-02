@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Poastboard - Login</title>
+    <link rel="stylesheet" href="Poastboard%20-%20Login_files/styles.css">
+    <link rel="icon" type="image/x-icon" href="https://poastboard-9fdf853e-b7ba-4bdc-842c-5a09e1b1b97e.ctf.ritsec.club/static/favicon.ico">
+</head>
+<body>
+    <header class="site-header">
+        <a class="site-name" href="https://poastboard-9fdf853e-b7ba-4bdc-842c-5a09e1b1b97e.ctf.ritsec.club/">Poastboard</a>
+
+        <div class="profile-area">
+            <a class="profile-link logged-out-only" href="https://poastboard-9fdf853e-b7ba-4bdc-842c-5a09e1b1b97e.ctf.ritsec.club/login">Login</a>
+
+            <details class="profile-dropdown logged-in-only">
+                <summary class="profile-summary">
+                    <span class="profile-name">username</span>
+                    <span class="profile-caret" aria-hidden="true">▾</span>
+                </summary>
+                <div class="profile-menu">
+                    <form action="/api/logout" method="post">
+                        <button type="submit" class="profile-menu-item">Log out</button>
+                    </form>
+                </div>
+            </details>
+        </div>
+    </header>
+
+    <main class="page-shell">
+        <div class="login-form-container">
+            <form class="login-form" action="/api/login" method="post">
+                <div id="login-error" class="login-error">incorrect username or password</div>
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" autocomplete="username" required="">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required="">
+                <div class="form-actions">
+                    <button type="submit" class="button button-secondary" formaction="/api/register">Register</button>
+                    <button type="submit" class="button button-primary">Login</button>
+                </div>
+            </form>
+        </div>
+    </main>
+    <script>
+        const errorMessage = document.getElementById("login-error")
+        function showError(){
+            let query = new URLSearchParams(window.location.search)
+            let err = query.get('e')
+            if (err) {
+                console.log(errorMessage)
+                errorMessage.textContent = err
+                errorMessage.removeAttribute('hidden')
+            }
+        }
+
+        showError()
+
+    </script>
+
+</body></html>

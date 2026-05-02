@@ -1,0 +1,142 @@
+CTF Writeup – Ragebait (Reverse Engineering)
+
+Description:
+The challenge provides a stripped 64-bit ELF binary named "ragebait". The goal is to recover the correct flag in the format:
+texsaw{...}
+
+--------------------------------------------------
+
+1. Initial Analysis
+
+First, we inspect the binary:
+
+    file ./ragebait
+
+Result:
+- 64-bit ELF
+- dynamically linked
+- stripped (no symbols)
+
+Running `strings` and `objdump -d` shows a lot of misleading outputs, including multiple fake flags such as:
+    texsaw{fake_flag_do_not_submit}
+    texsaw{n0t_th3_fl4g_lol}
+
+These are intentional decoys.
+
+--------------------------------------------------
+
+2. Program Behavior
+
+By reversing the `main` function, we observe:
+
+- The program expects exactly one argument
+- The input length must be exactly 32 characters
+
+Pseudo-code:
+
+    if (argc <= 1) return;
+    if (strlen(argv[1]) != 32) return;
+
+--------------------------------------------------
+
+3. Hash + Dispatch Mechanism
+
+The binary computes a hash of the FIRST 9 characters only using FNV-1a:
+
+    hash = fnv1a(input, 9);
+    index = hash % 1009;
+
+This index is used to select a function from a large function pointer table.
+
+Important:
+- There are 1009 possible handlers
+- Most handlers are fake / troll functions
+- Some print fake flags
+- Some execute `/bin/sh`
+- Only ONE handler performs real validation
+
+This is the main "ragebait" trick.
+
+--------------------------------------------------
+
+4. Finding the Real Checker
+
+After navigating the function table, we locate the real validation function.
+
+This function:
+- Processes ALL 32 characters of the input
+- Uses 4 accumulators (state[0..3])
+- Distributes characters using index % 4
+
+Core logic:
+
+    state[i % 4] = state[i % 4] * 131 + input[i];
+
+This is essentially a base-131 rolling hash split into 4 streams.
+
+--------------------------------------------------
+
+5. Final Checks
+
+After processing all 32 characters, the program compares the 4 states to constants:
+
+    state[0] == 0x0112996d9ae479fd
+    state[1] == 0x00efb70b2a601818
+    state[2] == 0x011c799cc5063ac2
+    state[3] == 0x01100d35eadc1177
+
+--------------------------------------------------
+
+6. Reversing the Hash
+
+Each state corresponds to characters taken every 4th position.
+
+To recover the input:
+- Reverse each state using base 131
+- Extract characters in reverse order
+- This gives 4 separate strings
+
+Recovered parts:
+
+    state[0] → taV_4m06
+    state[1] → ewhUkE_r
+    state[2] → x{Y_3_4y
+    state[3] → sVdM_sn}
+
+--------------------------------------------------
+
+7. Reconstructing the Flag
+
+We interleave characters:
+
+- state[0] → positions 0,4,8,...
+- state[1] → positions 1,5,9,...
+- state[2] → positions 2,6,10,...
+- state[3] → positions 3,7,11,...
+
+Final reconstructed string:
+
+    texsaw{VVhYd_U_M4k3_mE_s0_4n6ry}
+
+--------------------------------------------------
+
+8. Final Flag
+
+    texsaw{VVhYd_U_M4k3_mE_s0_4n6ry}
+
+--------------------------------------------------
+
+9. Conclusion
+
+This challenge is designed to mislead the solver by:
+- Using a hash-based dispatch system
+- Including many fake flags
+- Avoiding direct string comparison
+
+The real solution requires:
+- Understanding the dispatch mechanism
+- Locating the correct handler
+- Reversing a custom hashing scheme
+
+--------------------------------------------------
+

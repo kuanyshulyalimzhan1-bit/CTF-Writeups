@@ -1,0 +1,24 @@
+Here’s a clean one-text writeup you can copy into nano:
+
+Portobelo was a crypto challenge built around a broken key exchange oracle. The server prints public parameters, an encrypted flag, and then allows up to 200 queries of the form `QUERY <A>`. For each query, it returns `RESULT <j_inv> <ops_count> <trace>`. From the source code, the important part is that `trace()` does not use the full secret key. It computes a polynomial in `A`, but skips one secret coefficient at `poisoned_index`, while `ops_count` still leaks the full sum of absolute values of the original secret key. That means the oracle gives evaluations of a degree-73 polynomial whose coefficients are the secret key except for one missing term.
+
+The public server logic is:
+`trace = sum(secret_key[i] * A^i mod p)` for all indices except the poisoned one. Because there are 74 small primes, the secret key has 74 coefficients. So if we query the oracle at 74 distinct values of `A` (avoiding the singular case `A = 2`), we get enough points to reconstruct the whole leaked polynomial by interpolation modulo `p`. I used the points `A = 0, 1, 3, 4, ..., 74`, which gives exactly 74 samples.
+
+After collecting the traces, I performed Vandermonde interpolation modulo `p` and recovered the leaked coefficients:
+`[0, 0, 0, 0, 0, 1, 0, 0, -2, 1, 0, 0, 1, 3, -3, 2, 4, -1, 0, -3, 0, -2, 1, -3, 0, 2, -1, 0, 1, 3, 0, 2, 4, 4, 1, 1, 4, 0, -1, -1, -1, 0, 0, 0, -4, -1, 0, 1, -1, 4, 0, 2, 0, 0, -1, 0, -3, 0, 1, -1, 0, -2, -3, 1, -1, -3, 0, 3, 1, 0, 0, 0, 0, 0]`
+
+Then I used the leaked `ops_count = 89`. The sum of absolute values of the recovered coefficients was only `86`, so the missing coefficient had absolute value `3`. Since the poisoned coefficient was omitted from the trace polynomial, it must be located at one of the positions where the interpolated coefficient is zero. That left 31 possible indices, and for each one the missing value could be either `+3` or `-3`, so only 62 total candidates remained.
+
+At first I tried validating candidates through the isogeny action, but that was unnecessary and slower. The easier method was to use the exact same KDF and AES-GCM decryption code from the server. For each of the 62 candidate secret keys, I inserted either `+3` or `-3` into one zero position, ran the server’s `kdf()` function, and attempted to decrypt the encrypted flag with AES-GCM. Only one candidate produced a valid authentication tag and readable plaintext.
+
+The correct missing coefficient was at index `73` with value `-3`. That gave the full secret key, and decrypting the ciphertext produced the flag:
+
+`RS{504_1s_7smo0th_s0_th3_0rb1t_h4s_n1n3}`
+
+So the vulnerability was that the challenge leaked almost the entire secret key through polynomial evaluations, and `ops_count` revealed the magnitude of the missing entry. Once the 74-point interpolation was done, only a tiny brute force remained, and the flag could be recovered directly with the provided KDF and AES-GCM code.
+
+Flag:
+`RS{504_1s_7smo0th_s0_th3_0rb1t_h4s_n1n3}`
+
+If you want, I can also format this into a more CTF-style writeup with sections like “Initial Analysis”, “Exploit”, and “Solve Script”.
